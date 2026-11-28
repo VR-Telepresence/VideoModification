@@ -4,7 +4,10 @@ from dataclasses import dataclass
 from queue import  Queue
 from typing import override, Any, Callable
 
+import numpy as np
 import torch
+from numpy._typing import NDArray
+from torch import Tensor
 
 from video_parallax.gpu_manager import GPUManager
 from video_parallax.worker.base_worker import BaseWorker
@@ -76,6 +79,12 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
             TotalMeasurement.cuda_job_tracking.add_cuda_measurement_parallax(job.frame_nr, start, end)
 
+
+
+
+
+
+
     def __do_inference(self, job: ParallaxJob):
         TotalMeasurement.frame_parallax_creation.start_of_loop()
         img = job.img
@@ -90,7 +99,6 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
                 .to(torch.uint8)  # UInt8 on GPU
                 .permute(1, 2, 0)  # [H, W, 3]
                 .flip(-1)  # RGB -> BGR
-                .contiguous()
             )
 
         # Transfer only the final UInt8 frame, saving around 0.5ms of 57ms total

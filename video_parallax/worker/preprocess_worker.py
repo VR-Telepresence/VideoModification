@@ -138,22 +138,27 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
         self._pinned_frame.copy_(torch.from_numpy(frame))
 
         frame_tensor =  (self._pinned_frame.
-            to(params.DEVICE, non_blocking=True).
-            permute(2, 0, 1)  # HWC -> CHW
+            to(params.DEVICE, non_blocking=True)
             .float()
-            / 255.0
         )
+
         viewport_tensor = e2p(
             frame_tensor,
             fov_deg=(110, 80), #horizontal, vertical
+            channels_first=False,
+
             h_deg=yaw,  # Yaw: center
             v_deg=pitch,  # Pitch: center
             out_hw=(self.height, self.width),
             mode="bilinear",
         )
+        # From BGR to RGB
+        img_input =  (
+            (viewport_tensor/255)
+            .permute(2, 0, 1)[[2, 1, 0], :, :]
+            .unsqueeze(0)
+        )
 
-        # TODO: was this line does again
-        img_input = viewport_tensor[[2, 1, 0], :, :].unsqueeze(0)
         # Wait only for this event's completion
         TotalMeasurement.frame_preproc_viewport_extraction.end_of_loop()
         return img_input

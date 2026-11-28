@@ -23,6 +23,11 @@ class Pipeline:
 
         self.spout_sender = UnitySpoutSender("PVSNetStream")
 
+    def __whire_pipeline(self):
+        pass
+
+
+
     def _to_parallax(self, result: PreprocessResult) -> None:
         job = ParallaxJob(
             img=result.img,
@@ -31,10 +36,14 @@ class Pipeline:
             ready_event=result.ready_event,
             stream=result.stream
         )
-
         self.parallax_worker.add_job(job)
 
-    def _to_postprocess(self, result: ParallaxResult) -> None:
+
+    def _to_postprocess(self, result: ParallaxResult|PreprocessResult) -> None:
+        #if type(result) is PreprocessResult:
+
+
+
         job = PostprocessJob(
             result.frame, result.frame_nr
         )
