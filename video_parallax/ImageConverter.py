@@ -4,7 +4,7 @@ from torch import Tensor
 
 class ImageConverter:
     @staticmethod
-    def image_to_frame(image: Tensor) -> Tensor:
+    def model_image_to_frame(image: Tensor) -> Tensor:
         """
         converts a normalized "[C, H, W]-RGB" tensor to a non normalized "[H, W, C]-BGR" tensor
 
@@ -32,8 +32,9 @@ class ImageConverter:
                             )
         return formatted_tensor
 
+
     @staticmethod
-    def frame_to_image(image: Tensor) -> Tensor:
+    def frame_to_model_image(image: Tensor) -> Tensor:
         """
         converts a "[H, W, C]-BGR" Image to a normalized  "[C, H, W]-RGB" Frame
 

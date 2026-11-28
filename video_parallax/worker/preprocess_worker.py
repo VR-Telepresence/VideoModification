@@ -9,6 +9,7 @@ from pytorch360convert import e2p
 from typing_extensions import override
 
 import parameters as params
+from video_parallax.ImageConverter import ImageConverter
 from video_parallax.gpu_manager import GPUManager
 
 from video_parallax.performance_tracking.time_measuring import TotalMeasurement
@@ -152,13 +153,9 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
             out_hw=(self.height, self.width),
             mode="bilinear",
         )
-        # From BGR to RGB
-        img_input =  (
-            (viewport_tensor/255)
-            .permute(2, 0, 1)[[2, 1, 0], :, :]
-            .unsqueeze(0)
-        )
 
+        img_tensor =  ImageConverter.frame_to_model_image(viewport_tensor)
+        model_input = img_tensor.unsqueeze(0)
         # Wait only for this event's completion
         TotalMeasurement.frame_preproc_viewport_extraction.end_of_loop()
-        return img_input
+        return model_input
