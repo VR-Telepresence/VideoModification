@@ -27,7 +27,7 @@ class SettingsServer(BaseWebsocketServer):
     __do_parallax = True
     __view_angle_h = 110
     __view_angle_v = 80
-    __mode_was_updated = False
+    __settings_were_updated = False
 
 
     def viewport(self):
@@ -41,6 +41,14 @@ class SettingsServer(BaseWebsocketServer):
             port=self.__PORT,
             name="SettingsServer"
         )
+    def do_parallax(self)->bool:
+        return self.__do_parallax
+
+    def detector(self):
+        return self.__detector
+
+    def settings_were_updated(self)->bool:
+        return self.__settings_were_updated
 
     async def _handler(self, websocket):
         print(f"[{self._name}] verbunden mit {websocket.remote_address}")

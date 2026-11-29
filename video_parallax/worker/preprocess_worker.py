@@ -9,7 +9,7 @@ from pytorch360convert import e2p
 from typing_extensions import override
 
 import parameters as params
-from video_parallax.ImageConverter import ImageConverter
+from video_parallax.image_converter import ImageConverter
 from video_parallax.gpu_manager import GPUManager
 
 from video_parallax.performance_tracking.time_measuring import TotalMeasurement
@@ -39,7 +39,7 @@ logger.setLevel(logging.INFO)
 
 class PreprocessWorker(BaseWorker[PreprocessJob]):
     def __init__(self, pose_dims, width, height, handle_result_fn:Callable[[PreprocessResult],None], gpu_manager: GPUManager|None):
-        super().__init__(self.__class__.__name__, Queue(1))
+        super().__init__(self.__class__.__name__, Queue(1), handle_result_fn)
         self.pose_server = PoseServer()
         self.__handle_result_fn = handle_result_fn
 

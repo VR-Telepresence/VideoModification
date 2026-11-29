@@ -27,6 +27,7 @@ class CustomFormatter(logging.Formatter):
 
 
 def get_logger(name):
+    """Creates a logger for a given name with custom formatting."""
     logger = logging.getLogger(name)
     logger.setLevel(logging.DEBUG)
     handler = logging.StreamHandler()

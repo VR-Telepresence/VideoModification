@@ -23,19 +23,13 @@ def build_detector(args):
 
 
 class VideoParallax:
-
+    """
+    This is the main class of the video parallax program. It contains the main loop of the program.
+    """
     def __init__(self, parallax_model, args, pose_dims, width, height):
         detector = build_detector(args)
         self.pipeline = Pipeline(pose_dims, parallax_model, detector, width, height)
         self.camera_manager = CameraManager()
-
-    def video_parallax_program_loop(self):
-        while True:
-            try:
-                self.create_parallax_with_cam()
-            except Exception as e:
-                traceback.print_exc()
-                time.sleep(1)
 
     def create_parallax_with_cam(self):
         self.pipeline.start()
@@ -53,6 +47,7 @@ class VideoParallax:
 
                 TotalMeasurement.write_summary()
                 frame_nr += 1
+                
         finally:
             self.camera_manager.stop_camera()
             self.pipeline.stop()

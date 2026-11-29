@@ -3,6 +3,8 @@ from torch import Tensor
 
 
 class ImageConverter:
+    """Helper class for image conversions between image types needed by the program."""
+
     @staticmethod
     def model_image_to_frame(image: Tensor) -> Tensor:
         """

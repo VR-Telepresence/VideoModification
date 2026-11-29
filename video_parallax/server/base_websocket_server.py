@@ -15,7 +15,7 @@ class BaseWebsocketServer(object, metaclass=ABCMeta):
         self._host = host
         self._port = port
         self._name = name
-        self.__logger = logging.getLogger(self.__class__.__name__)
+        self._logger = logging.getLogger(self.__class__.__name__)
 
         #Using threading to run the server, that is getting the position data, parallely
         self._ready = threading.Event()
@@ -38,7 +38,7 @@ class BaseWebsocketServer(object, metaclass=ABCMeta):
         try:
             asyncio.run(self.__start_server())
         except Exception:
-            self.__logger.exception(f"{self._name} stopped unexpectedly")
+            self._logger.exception(f"{self._name} stopped unexpectedly")
         finally:
             # Unblock constructor even if startup failed.
             self._ready.set()
@@ -47,7 +47,7 @@ class BaseWebsocketServer(object, metaclass=ABCMeta):
 
 
     async def __start_server(self):
-        print(f"[{self._name}] Start WebSocket-Server on ws://{self._host}:{self._port}...")
+        self._logger.info(f"[{self._name}] Start WebSocket-Server on ws://{self._host}:{self._port}...")
         async with websockets.serve(self._handler, self._host, self._port):
             self._ready.set()
             await asyncio.Future()  # Läuft dauerhaft

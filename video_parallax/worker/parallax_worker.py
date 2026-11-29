@@ -9,7 +9,7 @@ import torch
 from numpy._typing import NDArray
 from torch import Tensor
 
-from video_parallax.ImageConverter import ImageConverter
+from video_parallax.image_converter import ImageConverter
 from video_parallax.gpu_manager import GPUManager
 from video_parallax.worker.base_worker import BaseWorker
 from video_parallax.performance_tracking.time_measuring import TotalMeasurement
@@ -35,7 +35,7 @@ logger.setLevel(logging.INFO)
 
 class ParallaxWorker(BaseWorker[ParallaxJob]):
     def __init__(self, model, width, height, handle_result_fn:Callable[[ParallaxResult],None]):
-        super().__init__(self.__class__.__name__, Queue(1))
+        super().__init__(self.__class__.__name__, Queue(1), handle_result_fn)
         self.__model = model
         self.__handle_result_fn = handle_result_fn
 
