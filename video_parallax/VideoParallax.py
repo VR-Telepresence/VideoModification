@@ -124,6 +124,9 @@ class VideoParallax:
 
                 display_frame = self.pipeline.display_frame
                 if display_frame is not None:
+                    if not self._ready_sent:
+                        print("READY", flush=True)
+                        self._ready_sent = True
                     cv2.imshow("Parallax", display_frame)
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break

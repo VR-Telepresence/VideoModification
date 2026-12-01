@@ -2,13 +2,14 @@ import os
 import argparse
 import torch
 import parameters as params
+from process_boost import boost_process
 from video_parallax.VideoParallax import VideoParallax
 from models.pvsnet_model import PVSNet
 import helperFunctions as helper
 
 
 if __name__ == "__main__":
-
+    boost_process()
     print("PyTorch:", torch.__version__)
     print("CUDA version:", torch.version.cuda)
     print("CUDA available:", torch.cuda.is_available())
