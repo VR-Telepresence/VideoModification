@@ -11,6 +11,7 @@ from video_parallax.camera_manager import CameraManager
 from video_parallax.detection import create_detector
 from video_parallax.pipeline import Pipeline
 from video_parallax.performance_tracking.time_measuring import TotalMeasurement
+from video_parallax.server.settings_server import SettingsServer
 
 sys.setswitchinterval(0.0005)
 
@@ -28,7 +29,8 @@ class VideoParallax:
     """
     def __init__(self, parallax_model, args, pose_dims, width, height):
         detector = build_detector(args)
-        self.pipeline = Pipeline(pose_dims, parallax_model, detector, width, height)
+        self.settings_server = SettingsServer()
+        self.pipeline = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server)
         self.camera_manager = CameraManager()
 
     def create_parallax_with_cam(self):
@@ -36,6 +38,10 @@ class VideoParallax:
         frame_nr = 1
         try:
             while True:
+                if self.settings_server.settings_were_updated():
+                    self.pipeline.update_pipeline()
+                    self.settings_server.finished_updating()
+
                 frame = self.camera_manager.get_next_frame()
                 self.pipeline.queue_job(frame, frame_nr)
 
