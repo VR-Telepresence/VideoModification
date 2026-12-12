@@ -20,6 +20,7 @@ class Pos3DData:
 class PosRotation:
     yaw:float
     pitch:float
+    roll:float
 
 
 class PoseServer(BaseWebsocketServer):
@@ -31,12 +32,13 @@ class PoseServer(BaseWebsocketServer):
     __z=0.0
     __yaw=0.0
     __pitch=0.0
+    __roll=0.0
     __t=0.0
 
     def position_3d(self):
         return Pos3DData(self.__x,self.__y,self.__z)
     def camera_rotation(self):
-        return PosRotation(self.__yaw, self.__pitch)
+        return PosRotation(self.__yaw, self.__pitch, self.__roll)
 
     def __init__(self):
         _logger = logging.getLogger(self.__class__.__name__)
@@ -55,7 +57,7 @@ class PoseServer(BaseWebsocketServer):
                 if self.__t <  data.get("t", 0.0):
                     self.__t = data.get("t", 0.0)
                     self.__x, self.__y, self.__z = data.get("x", 0.0), data.get("y", 0.0), data.get("z", 0.0)
-                    self.__yaw, self.__pitch = data.get("yaw", 0.0), data.get("pitch", 0.0)
+                    self.__yaw, self.__pitch, self.__roll = data.get("yaw", 0.0), data.get("pitch", 0.0), data.get("roll", 0.0)
                 else:
                     print("[PoseServer] Old position data discarded")
                 # Pose Ausgabe im Terminal
