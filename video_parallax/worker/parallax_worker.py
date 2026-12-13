@@ -4,8 +4,12 @@ from dataclasses import dataclass
 from queue import  Queue
 from typing import override, Any, Callable
 
+import numpy as np
 import torch
+from numpy._typing import NDArray
+from torch import Tensor
 
+from video_parallax.image_converter import ImageConverter
 from video_parallax.gpu_manager import GPUManager
 from video_parallax.worker.base_worker import BaseWorker
 from video_parallax.performance_tracking.time_measuring import TotalMeasurement
@@ -31,7 +35,7 @@ logger.setLevel(logging.INFO)
 
 class ParallaxWorker(BaseWorker[ParallaxJob]):
     def __init__(self, model, width, height, handle_result_fn:Callable[[ParallaxResult],None]):
-        super().__init__(self.__class__.__name__, Queue(1))
+        super().__init__(self.__class__.__name__, Queue(1), handle_result_fn)
         self.__model = model
         self.__handle_result_fn = handle_result_fn
 
@@ -76,28 +80,30 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
             TotalMeasurement.cuda_job_tracking.add_cuda_measurement_parallax(job.frame_nr, start, end)
 
+
+
+
+
+
+
     def __do_inference(self, job: ParallaxJob):
         TotalMeasurement.frame_parallax_creation.start_of_loop()
         img = job.img
         pos = job.pos
         with torch.inference_mode():
-            predicted_img = self.__model(img, pos)
             # Model output: [1, 3, H, W], Float32 RGB, CUDA
-            frame_gpu = (
-                predicted_img[0]  # [3, H, W]
-                .clamp(0, 1)
-                .mul(255)
-                .to(torch.uint8)  # UInt8 on GPU
-                .permute(1, 2, 0)  # [H, W, 3]
-                .flip(-1)  # RGB -> BGR
-                .contiguous()
-            )
+            predicted_imgs = self.__model(img, pos) # [1, 3, H, W]
+            predicted_img = predicted_imgs[0] # [3, H, W]
 
-        # Transfer only the final UInt8 frame, saving around 0.5ms of 57ms total
-        self._cpu_frame.copy_(frame_gpu, non_blocking=True)
+            frame_tensor = ImageConverter.model_image_to_frame(predicted_img)
+
+
+
+        # Transfer only the final frame, saving around 0.5ms of 57ms total
+        self._cpu_frame.copy_(frame_tensor, non_blocking=True)
 
         # Wait until the transfer has finished
-        if frame_gpu.is_cuda:
+        if frame_tensor.is_cuda:
             torch.cuda.current_stream().synchronize()
 
         predicted_frame = self._cpu_frame.numpy()

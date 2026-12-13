@@ -6,10 +6,14 @@ import threading
 import websockets
 
 from video_parallax.detection import create_detector
+from video_parallax.detection.detector_base import BaseDetector
 from video_parallax.server.base_websocket_server import BaseWebsocketServer
 
 
 class SegmentationServer(BaseWebsocketServer):
+    __HOST = "0.0.0.0"
+    __PORT = 8767
+
     def __init__(
         self,
         detector="yolo",
@@ -17,25 +21,30 @@ class SegmentationServer(BaseWebsocketServer):
         classes: tuple[str, ...] = ("person",),
         conf: float = 0.25,
         imgsz: int = 256,
-        host: str = "0.0.0.0",
-        port: str = "8767",
         **detector_kw,
     ):
         self._logger = logging.getLogger(self.__class__.__name__)
+        self._weights = weights
+        self._classes = classes
+        self._conf = conf
+        self._imgsz = imgsz
+        self._frame = None
+        self._frame_id = 0
+        self._detector_kw = detector_kw
+        self._lock = threading.Lock()
+        self._detector = None
 
+        self.update_detector(detector)
+        super().__init__(host=self.__HOST, port=self.__PORT, name="Segmentation-Server")
+
+    def update_detector(self, detector: None|str|BaseDetector):
         if detector is None or detector == "none":
             self._detector = None
         elif isinstance(detector, str):
-            self._detector = create_detector(detector, weights=weights, only=classes,
-                                             conf=conf, imgsz=imgsz, **detector_kw)
+            self._detector = create_detector(detector, weights=self._weights, only=self._classes,
+                                             conf=self._conf, imgsz=self._imgsz, **self._detector_kw)
         else:
             self._detector = detector
-
-        self._frame = None
-        self._frame_id = 0
-        self._lock = threading.Lock()
-
-        super().__init__(host=host, port=port, name="Segmentation-Server")
 
     def update_frame(self, frame):
         frame = frame.copy()

@@ -9,6 +9,7 @@ from pytorch360convert import e2p
 from typing_extensions import override
 
 import parameters as params
+from video_parallax.image_converter import ImageConverter
 from video_parallax.gpu_manager import GPUManager
 
 from video_parallax.performance_tracking.time_measuring import TotalMeasurement
@@ -37,8 +38,8 @@ logger.setLevel(logging.INFO)
 
 
 class PreprocessWorker(BaseWorker[PreprocessJob]):
-    def __init__(self, pose_dims, width, height, handle_result_fn:Callable[[PreprocessResult],None], gpu_manager: GPUManager):
-        super().__init__(self.__class__.__name__, Queue(1))
+    def __init__(self, pose_dims, width, height, handle_result_fn:Callable[[PreprocessResult],None], gpu_manager: GPUManager|None):
+        super().__init__(self.__class__.__name__, Queue(1), handle_result_fn)
         self.pose_server = PoseServer()
         self.__handle_result_fn = handle_result_fn
 
@@ -60,14 +61,11 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
 
     @override
     def _handle_job(self, job: PreprocessJob):
-        if params.DEVICE == "cpu":
-            self.__extract_viewport_and_pass_result(job)
-        elif params.DEVICE == "cuda":
+        if self.gpu_manager is not None:
             self._stream = self.gpu_manager.get_stream()
             self.__extract_viewport_and_pass_result_gpu(job)
         else:
-            raise NotImplementedError("Invalid device value")
-
+            self.__extract_viewport_and_pass_result(job)
 
 
     def __extract_viewport_and_pass_result_gpu(self, job: PreprocessJob):
@@ -97,7 +95,11 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
         TotalMeasurement.frame_is_read(frame_nr)
 
         rotation = self.pose_server.camera_rotation()
+
+
         viewport_img = self.__extract_viewport(job.frame, rotation.yaw, -rotation.pitch)
+
+
         self.__pass_frame_to_parallax_worker(viewport_img, frame_nr)
 
         TotalMeasurement.frame_is_preproccessed(frame_nr)
@@ -126,6 +128,7 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
 
 
     def __extract_viewport(self, frame, yaw, pitch=0, roll=0):
+        TotalMeasurement.frame_preproc_viewport_extraction.start_of_loop()
         if self._pinned_frame is None:
             self._pinned_frame = torch.empty(
                 frame.shape,
@@ -136,21 +139,23 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
         self._pinned_frame.copy_(torch.from_numpy(frame))
 
         frame_tensor =  (self._pinned_frame.
-            to(params.DEVICE, non_blocking=True).
-            permute(2, 0, 1)  # HWC -> CHW
+            to(params.DEVICE, non_blocking=True)
             .float()
-            / 255.0
         )
+
         viewport_tensor = e2p(
             frame_tensor,
             fov_deg=(110, 80), #horizontal, vertical
+            channels_first=False,
+
             h_deg=yaw,  # Yaw: center
             v_deg=pitch,  # Pitch: center
             out_hw=(self.height, self.width),
             mode="bilinear",
         )
 
-        # TODO: was this line does again
-        img_input = viewport_tensor[[2, 1, 0], :, :].unsqueeze(0)
+        img_tensor =  ImageConverter.frame_to_model_image(viewport_tensor)
+        model_input = img_tensor.unsqueeze(0)
         # Wait only for this event's completion
-        return img_input
+        TotalMeasurement.frame_preproc_viewport_extraction.end_of_loop()
+        return model_input

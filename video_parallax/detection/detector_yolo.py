@@ -27,7 +27,7 @@ class YoloDetector(BaseDetector):
             return []
 
         boxes = r.boxes.xyxy.cpu().numpy().astype(int)
-        confs = r.boxes.conf.cpu().numpy()
+        confs = r.boxes._conf.cpu().numpy()
         clss = r.boxes.cls.cpu().numpy().astype(int)
 
         return [
