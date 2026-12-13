@@ -97,7 +97,7 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
         rotation = self.pose_server.camera_rotation()
 
 
-        viewport_img = self.__extract_viewport(job.frame, rotation.yaw, -rotation.pitch)
+        viewport_img = self.__extract_viewport(job.frame, rotation.yaw, -rotation.pitch, rotation.roll)
 
 
         self.__pass_frame_to_parallax_worker(viewport_img, frame_nr)
@@ -147,9 +147,9 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
             frame_tensor,
             fov_deg=(110, 80), #horizontal, vertical
             channels_first=False,
-
             h_deg=yaw,  # Yaw: center
             v_deg=pitch,  # Pitch: center
+            in_rot_deg=roll,
             out_hw=(self.height, self.width),
             mode="bilinear",
         )
