@@ -1,3 +1,4 @@
+import copy
 import logging
 import threading
 from dataclasses import dataclass
@@ -47,6 +48,12 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
         )
 
 
+        self.models = {
+            0: copy.deepcopy(model).to("cuda:0").eval(),
+            1: copy.deepcopy(model).to("cuda:1").eval()
+        }
+
+
     @override
     def _handle_job(self, job: ParallaxJob):
         if job.stream == None:
@@ -90,10 +97,44 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
         TotalMeasurement.frame_parallax_creation.start_of_loop()
         img = job.img
         pos = job.pos
+
+        start = torch.cuda.Event(enable_timing=True)
+        end = torch.cuda.Event(enable_timing=True)
+
+        stream = job.stream
+
+        start.record(stream)
+
         with torch.inference_mode():
             # Model output: [1, 3, H, W], Float32 RGB, CUDA
-            predicted_imgs = self.__model(img, pos) # [1, 3, H, W]
+
+            device_index = job.stream.device.index
+
+            model = self.models[device_index]
+
+            props = torch.cuda.get_device_properties(device_index)
+
+            print(f"\n========== FRAME {job.frame_nr} ==========")
+            print(f"Worker:       {threading.current_thread().name}")
+            print(f"Stream:       {stream}")
+            print(f"Stream device:{stream.device}")
+            print(f"Current GPU:  {torch.cuda.current_device()}")
+            print(f"GPU name:     {props.name}")
+            print(f"GPU UUID:     {props.uuid}")
+            print(f"GPU PCI ID:   {props.pci_bus_id}")
+            print(f"Model device: {next(model.parameters()).device}")
+            print(f"Input device: {job.img.device}")
+            print("==========================================\n")
+
+            logger.warning(
+                f" {job.frame_nr} Model device: {next(model.parameters()).device}"
+            )
+
+
+            predicted_imgs = model(img, pos) # [1, 3, H, W]
             predicted_img = predicted_imgs[0] # [3, H, W]
+
+
 
             frame_tensor = ImageConverter.model_image_to_frame(predicted_img)
 
@@ -101,6 +142,18 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
         # Transfer only the final frame, saving around 0.5ms of 57ms total
         self._cpu_frame.copy_(frame_tensor, non_blocking=True)
+
+        end.record(stream)
+
+        end.synchronize()
+
+        elapsed = start.elapsed_time(end)
+
+        logger.warning(
+            f"Frame {job.frame_nr} | "
+            f"GPU {stream.device} | "
+            f"Inference: {elapsed:.2f} ms"
+        )
 
         # Wait until the transfer has finished
         if frame_tensor.is_cuda:

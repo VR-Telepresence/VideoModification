@@ -38,10 +38,10 @@ logger.setLevel(logging.INFO)
 
 
 class PreprocessWorker(BaseWorker[PreprocessJob]):
-    def __init__(self, pose_dims, width, height, handle_result_fn:Callable[[PreprocessResult],None], gpu_manager: GPUManager|None):
+    def __init__(self, pose_dims, width, height, handle_result_fn:Callable[[PreprocessResult],None], gpu_manager: GPUManager|None, pose_server: PoseServer):
         super().__init__(self.__class__.__name__, Queue(1), handle_result_fn)
-        self.pose_server = PoseServer()
         self.__handle_result_fn = handle_result_fn
+        self.pose_server = pose_server
 
         self.width = width
         self.height = height
@@ -116,7 +116,7 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
         z = max(min(-pos3D.z, max_radius), -max_radius)
 
         pos = getPositionVector(x, y, z, 0, 0, 0, pose_dims=self.pose_dims).unsqueeze(
-            0).to(params.DEVICE, non_blocking=True)
+            0).to(self._stream.device, non_blocking=True)
 
         if self._stream is not None:
             ready_event = torch.cuda.Event()

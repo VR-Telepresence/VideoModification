@@ -7,6 +7,9 @@ import cv2
 import numpy as np
 import NDIlib as ndi
 
+from video_parallax.spout_sender import UnitySpoutSender
+from video_parallax.server.posetracker_server import PoseServer
+from video_parallax.server.segmentation_server import SegmentationServer
 from video_parallax.camera_manager import CameraManager
 from video_parallax.detection import create_detector
 from video_parallax.pipeline import Pipeline
@@ -30,22 +33,41 @@ class VideoParallax:
     def __init__(self, parallax_model, args, pose_dims, width, height):
         detector = build_detector(args)
         self.settings_server = SettingsServer()
-        self.pipeline = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server)
+        self.__segmentation_server = (
+            SegmentationServer(detector=detector) if detector is not None else None
+        )
+        self.pose_server = PoseServer()
+
+        spout_sender = UnitySpoutSender("PVSNetStream")
+
+
+        self.pipeline0 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender)
+        self.pipeline1 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender)
+        self.pipelines = [self.pipeline0, self.pipeline1]
+
+
+
+
         self.camera_manager = CameraManager()
 
     def create_parallax_with_cam(self):
-        self.pipeline.start()
+        self.pipeline0.start()
+        self.pipeline1.start()
+        pipleine_index = 0
         frame_nr = 1
         try:
             while True:
+                pipline = self.pipelines[pipleine_index]
                 if self.settings_server.settings_were_updated():
-                    self.pipeline.update_pipeline()
+                    pipline.update_pipeline()
+
                     self.settings_server.finished_updating()
 
                 frame = self.camera_manager.get_next_frame()
-                self.pipeline.queue_job(frame, frame_nr)
+                pipline.queue_job(frame, frame_nr)
 
-                display_frame = self.pipeline.display_frame
+                display_frame = pipline.display_frame
+
                 if display_frame is not None:
                     cv2.imshow("Parallax", display_frame)
                     if cv2.waitKey(1) & 0xFF == ord("q"):
@@ -53,11 +75,12 @@ class VideoParallax:
 
                 TotalMeasurement.write_summary()
                 frame_nr += 1
-                
+                pipleine_index = (pipleine_index +1) % len(self.pipelines)
+
         finally:
             self.camera_manager.stop_camera()
-            self.pipeline.stop()
+            self.pipeline0.stop()
             cv2.destroyAllWindows()
-            if self.pipeline.spout_sender is not None:
-                self.pipeline.spout_sender.close()
+            if self.pipeline0.spout_sender is not None:
+                self.pipeline0.spout_sender.close()
 

@@ -20,13 +20,11 @@ class PostprocessResult(Job):
     frame_nr: int
 
 class PostprocessWorker(BaseWorker[PostprocessJob]):
-    def __init__(self, detector, output_width, output_height, handle_result_fn:Callable[[PostprocessResult],None]):
+    def __init__(self, detector, output_width, output_height, handle_result_fn:Callable[[PostprocessResult],None], segmentation_server):
         super().__init__(self.__class__.__name__, Queue(1), handle_result_fn)
         self.__detector = detector
 
-        self.__segmentation_server = (
-            SegmentationServer(detector=detector) if detector is not None else None
-        )
+        self.__segmentation_server = segmentation_server
 
         self.__writer = self.__create_writer(output_width, output_height)
         self.display_frame = None

@@ -13,8 +13,19 @@ if __name__ == "__main__":
     print("CUDA version:", torch.version.cuda)
     print("CUDA available:", torch.cuda.is_available())
 
+
+
     if torch.cuda.is_available():
         for i in range(torch.cuda.device_count()):
+            props = torch.cuda.get_device_properties(i)
+
+            print(f"\nCUDA device {i}")
+            print(f"  Name:       {props.name}")
+            print(f"  UUID:       {props.uuid}")
+            print(f"  PCI Bus ID: {props.pci_bus_id}")
+            print(f"  Total VRAM: {props.total_memory / 1024 ** 3:.2f} GB")
+
+
             print(f"GPU {i}:", torch.cuda.get_device_name(i))
             print("Compute capability:", torch.cuda.get_device_capability(i))
         print("Supported architectures:", torch.cuda.get_arch_list())
