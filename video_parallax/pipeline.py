@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Callable
 
 from video_parallax.server.posetracker_server import PoseServer
 from video_parallax.server.segmentation_server import SegmentationServer
@@ -17,9 +17,13 @@ class Pipeline:
     Processing includes extracting the viewport, creating the parallax and creating object detection
     The results are offered to a consumer (e.g. Unity).
     """
-    def __init__(self, pose_dims, parallax_model, detector, width, height, settings_server:SettingsServer, pose_server:PoseServer, segmentation_server:SegmentationServer, spout_sender:UnitySpoutSender, gpu_manager:GPUManager|None):
-        self.display_frame = None
 
+    last_frame = -1
+
+    def __init__(self, pose_dims, parallax_model, detector, width, height, settings_server:SettingsServer, pose_server:PoseServer,
+                 segmentation_server:SegmentationServer, spout_sender:UnitySpoutSender, gpu_manager:GPUManager|None, update_display_fn:Callable[[Any], None]) -> None:
+
+        self.update_display_fn = update_display_fn
         self.settings_server = settings_server
         self.postprocess_worker = PostprocessWorker(detector, width, height, self._handle_final_result, segmentation_server)
         self.parallax_worker = ParallaxWorker(parallax_model, width, height, self._to_postprocess)
@@ -27,7 +31,6 @@ class Pipeline:
 
         self.spout_sender = spout_sender
 
-        self.last_frame = -1
 
 
     def __whire_pipeline(self):
@@ -74,11 +77,12 @@ class Pipeline:
 
         if result.frame_nr >= self.last_frame:
             self.last_frame = result.frame_nr
-            self.display_frame = result.frame
+            self.update_display_fn(result.frame)
             self.spout_sender.send_bgr(result.frame)
+            TotalMeasurement.frame_is_send(result.frame_nr)
         else:
             print("Old frame discarded")
-        TotalMeasurement.frame_is_send(result.frame_nr)
+
 
     def start(self) -> None:
         self.postprocess_worker.start()

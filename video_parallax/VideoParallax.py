@@ -47,14 +47,18 @@ class VideoParallax:
         else:
             gpu_manager = None
 
-        self.pipeline0 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender, gpu_manager)
-        self.pipeline1 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender, gpu_manager)
+        self.pipeline0 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender, gpu_manager, self.update_display_frame)
+        self.pipeline1 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender, gpu_manager, self.update_display_frame)
         self.pipelines = [self.pipeline0, self.pipeline1]
 
 
 
 
         self.camera_manager = CameraManager()
+        self.display_frame = None
+
+    def update_display_frame(self, frame):
+        self.display_frame = frame
 
     def create_parallax_with_cam(self):
         self.pipeline0.start()
@@ -72,8 +76,7 @@ class VideoParallax:
                 frame = self.camera_manager.get_next_frame()
                 pipline.queue_job(frame, frame_nr)
 
-                display_frame = pipline.display_frame
-
+                display_frame = self.display_frame
                 if display_frame is not None:
                     cv2.imshow("Parallax", display_frame)
                     if cv2.waitKey(1) & 0xFF == ord("q"):

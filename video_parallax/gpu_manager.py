@@ -30,7 +30,7 @@ class GPUManager:
 
     def __gpu_for_parallax(self):
         self.__parallax_counter+=1
-        gpu = self.gpus[1]
+        gpu = self.gpus[self.__parallax_counter%len(self.gpus)]
         self.logger.warn(gpu.stream)
         return gpu
 
