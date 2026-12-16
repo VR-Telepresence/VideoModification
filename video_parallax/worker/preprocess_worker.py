@@ -139,7 +139,7 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
         self._pinned_frame.copy_(torch.from_numpy(frame))
 
         frame_tensor =  (self._pinned_frame.
-            to(params.DEVICE, non_blocking=True)
+            to(self._stream.device, non_blocking=True)
             .float()
         )
 

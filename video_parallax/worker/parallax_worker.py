@@ -49,9 +49,10 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
 
         self.models = {
-            0: copy.deepcopy(model).to("cuda:0").eval(),
-            1: copy.deepcopy(model).to("cuda:1").eval()
+            0: model,
+            1: model
         }
+        model.to("cuda:1")
 
 
     @override
@@ -114,19 +115,7 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
             props = torch.cuda.get_device_properties(device_index)
 
-            print(f"\n========== FRAME {job.frame_nr} ==========")
-            print(f"Worker:       {threading.current_thread().name}")
-            print(f"Stream:       {stream}")
-            print(f"Stream device:{stream.device}")
-            print(f"Current GPU:  {torch.cuda.current_device()}")
-            print(f"GPU name:     {props.name}")
-            print(f"GPU UUID:     {props.uuid}")
-            print(f"GPU PCI ID:   {props.pci_bus_id}")
-            print(f"Model device: {next(model.parameters()).device}")
-            print(f"Input device: {job.img.device}")
-            print("==========================================\n")
-
-            logger.warning(
+            logger.debug(
                 f" {job.frame_nr} Model device: {next(model.parameters()).device}"
             )
 
@@ -149,7 +138,7 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
         elapsed = start.elapsed_time(end)
 
-        logger.warning(
+        logger.debug(
             f"Frame {job.frame_nr} | "
             f"GPU {stream.device} | "
             f"Inference: {elapsed:.2f} ms"

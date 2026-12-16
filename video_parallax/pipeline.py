@@ -17,12 +17,9 @@ class Pipeline:
     Processing includes extracting the viewport, creating the parallax and creating object detection
     The results are offered to a consumer (e.g. Unity).
     """
-    def __init__(self, pose_dims, parallax_model, detector, width, height, settings_server:SettingsServer, pose_server:PoseServer, segmentation_server:SegmentationServer, spout_sender:UnitySpoutSender):
+    def __init__(self, pose_dims, parallax_model, detector, width, height, settings_server:SettingsServer, pose_server:PoseServer, segmentation_server:SegmentationServer, spout_sender:UnitySpoutSender, gpu_manager:GPUManager|None):
         self.display_frame = None
-        if params.DEVICE == "cuda":
-            gpu_manager = GPUManager()
-        else:
-            gpu_manager = None
+
         self.settings_server = settings_server
         self.postprocess_worker = PostprocessWorker(detector, width, height, self._handle_final_result, segmentation_server)
         self.parallax_worker = ParallaxWorker(parallax_model, width, height, self._to_postprocess)

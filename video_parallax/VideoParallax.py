@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import NDIlib as ndi
 
+from video_parallax.gpu_manager import GPUManager
 from video_parallax.spout_sender import UnitySpoutSender
 from video_parallax.server.posetracker_server import PoseServer
 from video_parallax.server.segmentation_server import SegmentationServer
@@ -15,6 +16,7 @@ from video_parallax.detection import create_detector
 from video_parallax.pipeline import Pipeline
 from video_parallax.performance_tracking.time_measuring import TotalMeasurement
 from video_parallax.server.settings_server import SettingsServer
+import parameters as params
 
 sys.setswitchinterval(0.0005)
 
@@ -40,9 +42,13 @@ class VideoParallax:
 
         spout_sender = UnitySpoutSender("PVSNetStream")
 
+        if params.DEVICE == "cuda":
+            gpu_manager = GPUManager()
+        else:
+            gpu_manager = None
 
-        self.pipeline0 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender)
-        self.pipeline1 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender)
+        self.pipeline0 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender, gpu_manager)
+        self.pipeline1 = Pipeline(pose_dims, parallax_model, detector, width, height, self.settings_server, self.pose_server, self.__segmentation_server, spout_sender, gpu_manager)
         self.pipelines = [self.pipeline0, self.pipeline1]
 
 
