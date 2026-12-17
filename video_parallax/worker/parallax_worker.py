@@ -160,7 +160,7 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
         if frame_tensor.is_cuda:
             torch.cuda.current_stream().synchronize()
 
-        predicted_frame = self._cpu_frame.numpy()
+        predicted_frame = self._cpu_frame.numpy().copy()
 
         TotalMeasurement.parallax.end(job.frame_nr)
 

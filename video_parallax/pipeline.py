@@ -82,7 +82,6 @@ class Pipeline:
             self.spout_sender.send_bgr(result.frame)
             TotalMeasurement.frame_is_send(result.frame_nr)
             TotalMeasurement.frame_sending.end_of_loop()
-
         else:
             print("Old frame discarded")
 
