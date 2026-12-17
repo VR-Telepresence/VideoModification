@@ -85,19 +85,17 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
             self.__extract_viewport_and_pass_result(job)
 
             end.record(stream)
-            TotalMeasurement.cuda_job_tracking.add_cuda_measurement_preproc(job.frame_nr, start, end)
+            TotalMeasurement.preproc.add_cuda_measurement(job.frame_nr, start, end)
 
 
     def __extract_viewport_and_pass_result(self, job: PreprocessJob):
         frame_nr = job.frame_nr
 
         TotalMeasurement.preproc.start(job.frame_nr)
-        TotalMeasurement.frame_is_read(frame_nr)
-
         rotation = self.pose_server.camera_rotation()
 
 
-        viewport_img = self.__extract_viewport(job.frame, rotation.yaw, -rotation.pitch, frame_nr)
+        viewport_img = self.__extract_viewport(job.frame, rotation.yaw, -rotation.pitch, 0, frame_nr)
 
 
         self.__pass_frame_to_parallax_worker(viewport_img, frame_nr)

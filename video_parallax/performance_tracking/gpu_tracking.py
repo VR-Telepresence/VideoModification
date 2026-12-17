@@ -1,9 +1,7 @@
 import threading
 import time
-from abc import ABC
 from collections import deque
 from dataclasses import dataclass
-
 import torch
 
 
@@ -14,101 +12,76 @@ class CudaFrameTracker:
     created_at: float
 
 
+
 class CudaJobTracking:
+    def __init__(self):
+        self.__pending: dict[int, CudaFrameTracker] = {}
+        self.__lock = threading.Lock()
+        self.__history: deque[float] = deque(maxlen=10)
 
-    __cuda_pending: dict[tuple[str, int], CudaFrameTracker] = {}
-    __cuda_lock = threading.Lock()
-    __cuda_history: dict[str, deque] = {}
+        self.__last_ms = float("inf")
 
-    __cuda_last_ms: dict[str, float] = {
-        "preproc": float("inf"),
-        "parallax": float("inf"),
-    }
-    __cuda_avg_ms: dict[str, float] = {
-            "preproc": float("inf"),
-            "parallax":  float("inf"),
-        }
-    @classmethod
-    def last_cuda_measurement_preproc(cls):
-        return cls.__cuda_last_ms["preproc"]
+    @property
+    def last_ms(self) -> float:
+        with self.__lock:
+            return self.__last_ms
 
-    @classmethod
-    def last_cuda_measurement_parallax(cls):
-        return cls.__cuda_last_ms["parallax"]
+    @property
+    def avg_ms(self) -> float:
+        with self.__lock:
+            if not self.__history:
+                return float("inf")
 
+            return sum(self.__history) / len(self.__history)
 
-    @classmethod
-    def add_cuda_measurement(cls, stage, frame_nr, start, end):
+    def add(self, frame_nr: int, start: torch.cuda.Event,
+            end: torch.cuda.Event):
+
         now = time.perf_counter()
 
-        with cls.__cuda_lock:
-            cls.__cuda_pending[(stage, frame_nr)] = CudaFrameTracker(
+        with self.__lock:
+            self.__pending[frame_nr] = CudaFrameTracker(
                 start, end, now
             )
 
-            cls.__remove_old_cuda_measurements(now)
+            self.__remove_old_measurements(now)
 
-    @classmethod
-    def add_cuda_measurement_preproc(cls, frame_nr, start, end):
-        cls.add_cuda_measurement("preproc", frame_nr, start, end)
-
-    @classmethod
-    def add_cuda_measurement_parallax(cls, frame_nr, start, end):
-        cls.add_cuda_measurement("parallax", frame_nr, start, end)
-
-    @classmethod
-    def avg_cuda_measurement_preproc(cls):
-        return cls.__cuda_avg_ms["preproc"]
-
-    @classmethod
-    def avg_cuda_measurement_parallax(cls):
-        return cls.__cuda_avg_ms["parallax"]
-
-
-
-    @classmethod
-    def __remove_old_cuda_measurements(cls, now):
-        # Called with __cuda_lock held.
-        while cls.__cuda_pending:
-            oldest_key = next(iter(cls.__cuda_pending))
-            oldest = cls.__cuda_pending[oldest_key]
+    def __remove_old_measurements(self, now: float):
+        while self.__pending:
+            oldest_key = next(iter(self.__pending))
+            oldest = self.__pending[oldest_key]
 
             if (
                 now - oldest.created_at <= 2.0
-                and len(cls.__cuda_pending) <= 500
+                and len(self.__pending) <= 500
             ):
                 break
-            cls.__cuda_pending.pop(oldest_key)
 
-    @classmethod
-    def collect_cuda_measurements(cls):
-        # Called periodically by your monitor thread.
-        with cls.__cuda_lock:
-            pending = list(cls.__cuda_pending.items())
+            self.__pending.pop(oldest_key)
+
+    def collect(self):
+        with self.__lock:
+            pending = list(self.__pending.items())
 
         completed = []
 
-        for key, measurement in pending:
+        for frame_nr, measurement in pending:
             if measurement.end.query():
                 duration = measurement.start.elapsed_time(
                     measurement.end
                 )
-                completed.append((key, measurement, duration))
 
-        with cls.__cuda_lock:
-            for key, measurement, duration in completed:
-                # Do not remove a newer measurement with the same key.
-                if cls.__cuda_pending.get(key) is not measurement:
+                completed.append(
+                    (frame_nr, measurement, duration)
+                )
+
+        with self.__lock:
+            for frame_nr, measurement, duration in completed:
+                if self.__pending.get(frame_nr) is not measurement:
                     continue
 
-                cls.__cuda_pending.pop(key)
+                self.__pending.pop(frame_nr)
+                self.__history.append(duration)
+                self.__last_ms = duration
 
-                stage = key[0]
-
-                if stage not in cls.__cuda_history:
-                    cls.__cuda_history[stage] = deque(maxlen=10)
-
-                history = cls.__cuda_history[stage]
-                history.append(duration)
-                cls.__cuda_last_ms[stage] = duration
-                cls.__cuda_avg_ms[stage] = sum(history) / len(history)
+            self.__remove_old_measurements(time.perf_counter())

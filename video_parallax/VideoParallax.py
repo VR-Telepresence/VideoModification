@@ -63,17 +63,18 @@ class VideoParallax:
     def create_parallax_with_cam(self):
         self.pipeline0.start()
         self.pipeline1.start()
-        pipleine_index = 0
+        pipeline_index = 0
         frame_nr = 1
         try:
             while True:
-                pipline = self.pipelines[pipleine_index]
+                pipline = self.pipelines[pipeline_index]
                 if self.settings_server.settings_were_updated():
                     pipline.update_pipeline()
 
                     self.settings_server.finished_updating()
 
                 frame = self.camera_manager.get_next_frame()
+                TotalMeasurement.frame_is_read(frame_nr, pipeline_index)
                 pipline.queue_job(frame, frame_nr)
 
                 display_frame = self.display_frame
@@ -84,7 +85,7 @@ class VideoParallax:
 
                 TotalMeasurement.write_summary()
                 frame_nr += 1
-                pipleine_index = (pipleine_index +1) % len(self.pipelines)
+                pipeline_index = (pipeline_index +1) % len(self.pipelines)
 
         finally:
             self.camera_manager.stop_camera()

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Callable
 
 from video_parallax.performance_tracking.single_process_measurements import SingleProcessMeasurements
-from video_parallax.performance_tracking.time_measuring import TotalMeasurement, FrameTracker
+from video_parallax.performance_tracking.data_classes import FrameTracker
 
 
 class StageMeasurement:
@@ -23,16 +23,38 @@ class StageMeasurement:
 
 
     def start(self, frame_nr: int):
-        pipeline_id = TotalMeasurement.get_pipeline_id(frame_nr)
+
+        frame = self.__get_frame(frame_nr)
+        if frame is None:
+            raise RuntimeError(f"Frame not found: frame_nr {frame_nr}")
+        pipeline_id = frame.pipeline_id
 
         if pipeline_id is not None:
             self.for_pipeline(pipeline_id).start_of_loop()
 
 
     def end(self, frame_nr: int):
-        pipeline_id = TotalMeasurement.get_pipeline_id(frame_nr)
 
-        read_time = self.__get_frame(frame_nr)
+        frame = self.__get_frame(frame_nr)
+        if frame is None:
+            raise RuntimeError(f"Frame not found: frame_nr {frame_nr}")
+        pipeline_id = frame.pipeline_id
 
         if pipeline_id is not None:
-            self.for_pipeline(pipeline_id).end_of_loop(read_time)
+            self.for_pipeline(pipeline_id).end_of_loop(frame.read_time)
+
+
+    def add_cuda_measurement(self, frame_nr: int, start, end):
+        frame = self.__get_frame(frame_nr)
+
+        if frame is not None:
+            self.for_pipeline(frame.pipeline_id).cuda.add(
+                frame_nr, start, end
+            )
+
+    def collect_cuda_measurements(self):
+        with self.__lock:
+            measurements = list(self.__measurements.values())
+
+        for measurement in measurements:
+            measurement.cuda.collect()

@@ -88,11 +88,7 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
             end.record(stream)
 
-
-            TotalMeasurement.add_cuda_measurement_parallax(job.frame_nr, start, end)
-
-
-
+            TotalMeasurement.parallax.add_cuda_measurement(job.frame_nr, start, end)
 
 
 
