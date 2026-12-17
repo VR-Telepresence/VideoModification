@@ -75,7 +75,7 @@ class Pipeline:
 
     def _handle_final_result(self, result: PostprocessResult) -> None:
 
-        if result.frame_nr >= self.last_frame:
+        if result.frame_nr > self.last_frame:
             self.last_frame = result.frame_nr
             self.update_display_fn(result.frame)
             self.spout_sender.send_bgr(result.frame)

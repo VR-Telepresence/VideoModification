@@ -91,19 +91,18 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
     def __extract_viewport_and_pass_result(self, job: PreprocessJob):
         frame_nr = job.frame_nr
 
-        TotalMeasurement.frame_preproc.start_of_loop()
+        TotalMeasurement.preproc.start(job.frame_nr)
         TotalMeasurement.frame_is_read(frame_nr)
 
         rotation = self.pose_server.camera_rotation()
 
 
-        viewport_img = self.__extract_viewport(job.frame, rotation.yaw, -rotation.pitch)
+        viewport_img = self.__extract_viewport(job.frame, rotation.yaw, -rotation.pitch, frame_nr)
 
 
         self.__pass_frame_to_parallax_worker(viewport_img, frame_nr)
 
-        TotalMeasurement.frame_is_preproccessed(frame_nr)
-        TotalMeasurement.frame_preproc.end_of_loop()
+        TotalMeasurement.preproc.end(job.frame_nr)
 
 
     def __pass_frame_to_parallax_worker(self, img_input, frame_nr):
@@ -127,8 +126,8 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
         self.__handle_result_fn(PreprocessResult(img_input, pos, frame_nr, ready_event, self._stream))
 
 
-    def __extract_viewport(self, frame, yaw, pitch=0, roll=0):
-        TotalMeasurement.frame_preproc_viewport_extraction.start_of_loop()
+    def __extract_viewport(self, frame, yaw, pitch, roll, frame_nr):
+        TotalMeasurement.viewport.start(frame_nr)
         if self._pinned_frame is None:
             self._pinned_frame = torch.empty(
                 frame.shape,
@@ -157,5 +156,5 @@ class PreprocessWorker(BaseWorker[PreprocessJob]):
         img_tensor =  ImageConverter.frame_to_model_image(viewport_tensor)
         model_input = img_tensor.unsqueeze(0)
         # Wait only for this event's completion
-        TotalMeasurement.frame_preproc_viewport_extraction.end_of_loop()
+        TotalMeasurement.viewport.end(frame_nr)
         return model_input

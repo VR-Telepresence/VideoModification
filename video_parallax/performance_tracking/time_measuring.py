@@ -1,13 +1,18 @@
 import os
 import queue
-import sys
 import tempfile
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 import time
 
+from scipy.ndimage import measurements
+
 from video_parallax.performance_tracking.gpu_tracking import CudaJobTracking
+from video_parallax.performance_tracking.pipeline_measurements import PipelineMeasurements
+from video_parallax.performance_tracking.single_process_measurements import SingleProcessMeasurements
+from video_parallax.performance_tracking.stage_measurement import StageMeasurement
 
 
 class LatencyAverager:
@@ -77,56 +82,73 @@ class LatencyMeasuring:
         #print(f"latency: {self.timediff_seconds()}")
         pass
 
-class SingleProcessMeasurements:
-    def __init__(self):
-
-        self.avg_fps = 0
-        self.fps = 0
-        self.avg_latency = float('inf')
-        self.latency = float('inf')
-
-        self.__latency_measurer = LatencyMeasuring()
-        self.__fps_measurer = FPSMeasuring()
-        self.__latency_averager = LatencyAverager()
-
-    def start_of_loop(self):
-        self.__latency_measurer.start()
-
-    def end_of_loop(self):
-        self.latency = self.__latency_measurer.timediff_seconds()
-        self.__latency_averager.add_number(self.latency)
-        self.avg_latency = self.__latency_averager.average()
-
-        self.__fps_measurer.result_created()
-        self.fps = self.__fps_measurer.get_fps()
-        self.avg_fps = self.__fps_measurer.avg_fps()
-
-
-
 
 @dataclass(frozen=True, slots=True)
 class FrameTracker:
     nr: int
     read_time:datetime
+    pipeline_id: int
+
+class _FrameRegistry:
+    def __init__(self):
+        self.__frames: dict[int, FrameTracker] = {}
+        self.__lock = threading.Lock()
+
+        self.__old_frames_remover: queue.Queue[FrameTracker] = queue.Queue()
+        self.__oldest_frame = FrameTracker(-1, datetime.now(), -1)
+
+    def register(self, frame_nr: int, pipeline_id: int):
+        with self.__lock:
+            tracker = FrameTracker(
+                frame_nr, datetime.now(), pipeline_id
+            )
+            self.__frames[frame_nr] = tracker
+            self.__old_frames_remover.put(tracker)
+
+
+    def get(self, frame_nr: int) -> FrameTracker | None:
+        with self.__lock:
+            return self.__frames.get(frame_nr)
+
+
+    def __remove_old_frames(self):
+        """
+        remove old frames to prevent unbounded growth of __frames_read dict
+        """
+        while (datetime.now() - self.__oldest_frame.read_time) > timedelta(seconds = 2):
+            if self.__old_frames_remover.empty():
+                break
+            if not self.__old_frames_remover.empty():
+                __oldest_frame = self.__old_frames_remover.get()
+                if __oldest_frame.nr in self.__frames:
+                    self.__frames.pop(__oldest_frame.nr)
+                self.__oldest_frame = __oldest_frame
+
 
 
 class TotalMeasurement:
+    __lock = threading.Lock()
     _summary_printed = False
+
+    # frame tracking
+    __frame_registry:_FrameRegistry = _FrameRegistry()
+
+    __pipelines: dict[int, PipelineMeasurements] = {}
+    __lock = threading.Lock()
+
+
+
+    # default measuring
     frame_reading = SingleProcessMeasurements()
-
-    frame_preproc = SingleProcessMeasurements()
-    frame_preproc_viewport_extraction = SingleProcessMeasurements()
-
-    frame_parallax_creation = SingleProcessMeasurements()
-    frame_postprocessing = SingleProcessMeasurements()
     frame_object_detection = SingleProcessMeasurements()
     frame_sending = SingleProcessMeasurements()
 
-    cuda_job_tracking = CudaJobTracking()
+    # multi pipeline measuring
+    preproc = StageMeasurement(get_frame=lambda n: TotalMeasurement.__get_frame(n))
+    viewport = StageMeasurement(get_frame=lambda n: TotalMeasurement.__get_frame(n))
+    parallax = StageMeasurement(get_frame=lambda n: TotalMeasurement.__get_frame(n))
+    postproc = StageMeasurement(get_frame=lambda n: TotalMeasurement.__get_frame(n))
 
-    __frames_read:dict[int, datetime] = dict()
-    __old_frames_remover:queue.Queue[FrameTracker] = queue.Queue()
-    __oldest_frame = FrameTracker(-1, datetime.now())
 
     __latency_acc_reading = float('inf')
     __latency_acc_preproc = float('inf')
@@ -135,37 +157,44 @@ class TotalMeasurement:
     __total_latency = float('inf')
 
     @classmethod
-    def frame_is_read(cls, n:int):
-        cls.__remove_old_frames()
-        cls.__frames_read.update({n: datetime.now()})
-        cls.__old_frames_remover.put(FrameTracker(n, datetime.now()))
+    def __get_frame(cls, frame_nr: int) -> FrameTracker | None:
+        with cls.__lock:
+            return cls.__frame_registry.get(frame_nr, None)
+
 
 
     @classmethod
-    def frame_is_preproccessed(cls, n: int):
-        seconds_latency = cls.__frame_secs_since_read(n)
-        if seconds_latency is not None:
-            cls.__latency_acc_preproc = seconds_latency
+    def __register_frame(cls, frame_nr: int, pipeline_id: int):
+        with cls.__lock:
+            if pipeline_id not in cls.__pipelines:
+                cls.__pipelines[pipeline_id] = PipelineMeasurements()
+
+            cls.__frame_registry.register(frame_nr, pipeline_id)
+
+
+    @classmethod
+    def get_pipeline(cls, frame_nr: int) -> None|PipelineMeasurements:
+        with cls.__lock:
+            tracker = cls.__frame_registry.get(frame_nr)
+
+            if tracker is None:
+                return None
+
+            return cls.__pipelines[tracker.pipeline_id]
+
+
+    @classmethod
+    def frame_is_read(cls, n:int, pipeline_id:int):
+        cls.__frame_registry.register(n, pipeline_id)
 
     @classmethod
     def __frame_secs_since_read(cls, n:int):
-        read_time = cls.__frames_read.get(n, None)
+        tracker = cls.__frame_registry.get(n, None)
+        read_time = tracker.read_time if tracker else None
         if read_time is None:
             return None
         return (datetime.now() - read_time).total_seconds()
 
-    @classmethod
-    def frame_parallax_is_created(cls, n: int):
-        seconds_latency = cls.__frame_secs_since_read(n)
-        if seconds_latency is not None:
-            cls.__latency_acc_parallax = seconds_latency
-
-
-    @classmethod
-    def frame_is_postproccessed(cls, n: int):
-        seconds_latency = cls.__frame_secs_since_read(n)
-        if seconds_latency is not None:
-            cls.__latency_acc_postproc = seconds_latency
 
     @classmethod
     def frame_is_send(cls, n:int):
@@ -175,27 +204,20 @@ class TotalMeasurement:
 
 
     @classmethod
-    def __remove_old_frames(cls):
-        """
-        remove old frames to prevent unbounded growth of __frames_read dict
-        """
-        while (datetime.now() - cls.__oldest_frame.read_time) > timedelta(seconds = 2):
-            if cls.__old_frames_remover.empty():
-                break
-            if not cls.__old_frames_remover.empty():
-                __oldest_frame = cls.__old_frames_remover.get()
-                if __oldest_frame.nr in cls.__frames_read:
-                    cls.__frames_read.pop(__oldest_frame.nr)
-                cls.__oldest_frame = __oldest_frame
+    def add_cuda_measurement_parallax(cls, frame_nr:int, start, end):
+        measurement = cls.get_pipeline(frame_nr)
+        if measurement is not None:
+            measurement.cuda_job_tracking.add_cuda_measurement_parallax(frame_nr, start, end)
+
 
 
     @classmethod
     def write_summary(cls):
         reading = cls.frame_reading
-        preproc = cls.frame_preproc
-        viewport = cls.frame_preproc_viewport_extraction
-        parallax = cls.frame_parallax_creation
-        postproc = cls.frame_postprocessing
+        preproc = cls.preproc
+        viewport = cls.viewport
+        parallax = cls.parallax
+        postproc = cls.postproc
         sending = cls.frame_sending
         detection = cls.frame_object_detection
 

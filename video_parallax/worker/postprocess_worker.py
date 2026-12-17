@@ -42,7 +42,7 @@ class PostprocessWorker(BaseWorker[PostprocessJob]):
         )
     @override
     def _handle_job(self, job: PostprocessJob):
-        TotalMeasurement.frame_postprocessing.start_of_loop()
+        TotalMeasurement.postproc.start(job.frame_nr)
 
         parallax_frame = job.frame
         frame_nr = job.frame_nr
@@ -52,11 +52,9 @@ class PostprocessWorker(BaseWorker[PostprocessJob]):
         if self.__segmentation_server is not None:
             self.__segmentation_server.update_frame(parallax_frame)
 
-        TotalMeasurement.frame_is_postproccessed(frame_nr)
         self._handle_result_fn(PostprocessResult(parallax_frame, frame_nr))
         #self.__writer.write(parallax_frame)
-
-        TotalMeasurement.frame_postprocessing.end_of_loop()
+        TotalMeasurement.postproc.end(job.frame_nr)
 
     def update_detector(self, detector:str):
         self.__segmentation_server.update_detector(detector)

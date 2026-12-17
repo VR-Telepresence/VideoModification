@@ -14,7 +14,7 @@ class CudaFrameTracker:
     created_at: float
 
 
-class CudaJobTracking(ABC):
+class CudaJobTracking:
 
     __cuda_pending: dict[tuple[str, int], CudaFrameTracker] = {}
     __cuda_lock = threading.Lock()

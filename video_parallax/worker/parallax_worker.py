@@ -49,9 +49,12 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
 
         self.models = {
-            0: copy.deepcopy(model).to("cuda:0").eval(),
-            1: copy.deepcopy(model).to("cuda:1").eval()
         }
+
+        if torch.cuda.device_count() > 0:
+            self.models.update({0: copy.deepcopy(model).to("cuda:0").eval()})
+        if torch.cuda.device_count() > 1:
+            self.models.update({1: copy.deepcopy(model).to("cuda:1").eval()})
 
 
     @override
@@ -85,7 +88,8 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
             end.record(stream)
 
-            TotalMeasurement.cuda_job_tracking.add_cuda_measurement_parallax(job.frame_nr, start, end)
+
+            TotalMeasurement.add_cuda_measurement_parallax(job.frame_nr, start, end)
 
 
 
@@ -94,7 +98,8 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
 
     def __do_inference(self, job: ParallaxJob):
-        TotalMeasurement.frame_parallax_creation.start_of_loop()
+        TotalMeasurement.parallax.start(job.frame_nr)
+
         img = job.img
         pos = job.pos
 
@@ -161,6 +166,6 @@ class ParallaxWorker(BaseWorker[ParallaxJob]):
 
         predicted_frame = self._cpu_frame.numpy()
 
-        TotalMeasurement.frame_parallax_is_created(job.frame_nr)
-        TotalMeasurement.frame_parallax_creation.end_of_loop()
+        TotalMeasurement.parallax.end(job.frame_nr)
+
         self.__handle_result_fn(ParallaxResult(predicted_frame, job.frame_nr))
