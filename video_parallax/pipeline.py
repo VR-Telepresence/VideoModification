@@ -76,10 +76,13 @@ class Pipeline:
     def _handle_final_result(self, result: PostprocessResult) -> None:
 
         if result.frame_nr > self.last_frame:
+            TotalMeasurement.frame_sending.start_of_loop()
             self.last_frame = result.frame_nr
             self.update_display_fn(result.frame)
             self.spout_sender.send_bgr(result.frame)
             TotalMeasurement.frame_is_send(result.frame_nr)
+            TotalMeasurement.frame_sending.end_of_loop()
+
         else:
             print("Old frame discarded")
 

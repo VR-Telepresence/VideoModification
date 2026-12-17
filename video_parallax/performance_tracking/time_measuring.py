@@ -223,6 +223,9 @@ class TotalMeasurement:
 
         output = "\n".join(lines) + "\n"
 
+        # --------------------------- saving output as a file ---------------------------------------------
+
+
         path = Path("./temp/performance.txt")
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = None
